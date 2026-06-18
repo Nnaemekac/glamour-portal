@@ -88,7 +88,7 @@ export default function LoginPage() {
       >
         <div className="flex items-center gap-2.5 mb-8">
           <Image
-            src="https://www.glamourgroupschools.com.ng/uploads/frontend/images/logo1.png"
+            src="/logo.png"
             alt="Glamour Schools"
             width={36}
             height={36}

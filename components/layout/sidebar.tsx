@@ -65,7 +65,7 @@ export default function Sidebar() {
       <div className="px-4 h-14 flex items-center border-b border-white/[0.06]">
         <div className="flex items-center gap-2">
           <Image
-            src="https://www.glamourgroupschools.com.ng/uploads/frontend/images/logo1.png"
+            src="/logo.png"
             alt="Glamour Schools"
             width={28}
             height={28}
