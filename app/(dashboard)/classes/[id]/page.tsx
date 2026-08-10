@@ -470,12 +470,6 @@ export default function ClassDetailsPage() {
 
               {tab === "subjects" && (
                 <>
-                  {offerings === null && (
-                    <p className="px-5 pt-4 text-[12px] text-[#B45309]">
-                      The subject offerings list endpoint is returning an error, so this shows only subjects
-                      that already have a teacher attached. Adding and removing still work.
-                    </p>
-                  )}
                   {subjectRows.length === 0 ? (
                     <p className="px-5 py-10 text-[13px] text-[#9CA3AF] text-center">
                       No subjects offered in this class yet.

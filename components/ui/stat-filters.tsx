@@ -16,10 +16,9 @@ interface StatFiltersProps {
   arms: ClassArmOption[];
   value: StatFilterValue;
   onChange: (value: StatFilterValue) => void;
-  derived?: boolean;
 }
 
-export default function StatFilters({ sessions, levels, arms, value, onChange, derived }: StatFiltersProps) {
+export default function StatFilters({ sessions, levels, arms, value, onChange }: StatFiltersProps) {
   const visibleArms = value.class_level_id
     ? arms.filter((a) => a.level_id === value.class_level_id || a.level_id === null)
     : arms;
@@ -57,12 +56,6 @@ export default function StatFilters({ sessions, levels, arms, value, onChange, d
           </button>
         )}
       </div>
-      {derived && (levels.length > 0 || arms.length > 0) && (
-        <p className="text-[12px] text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-3 py-2.5">
-          The class list endpoint is not mounted on the API, so these class filters are rebuilt from existing
-          teacher and enrollment records. Classes with no teacher and no students yet will not appear.
-        </p>
-      )}
     </div>
   );
 }

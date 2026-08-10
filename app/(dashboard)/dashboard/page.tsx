@@ -19,7 +19,7 @@ import type { AcademicSession, AnalyticsOverview, Enrollment, Student } from "@/
 const ApexChart = dynamic(() => import("react-apexcharts"), { ssr: false });
 
 export default function AdminDashboardPage() {
-  const { arms, levels, derived } = useClassArms();
+  const { arms, levels } = useClassArms();
   const [sessions, setSessions] = useState<AcademicSession[]>([]);
   const [filters, setFilters] = useState<StatFilterValue>({ session_id: "", class_level_id: "", class_arm_id: "" });
 
@@ -147,7 +147,6 @@ export default function AdminDashboardPage() {
           arms={arms}
           value={filters}
           onChange={setFilters}
-          derived={derived}
         />
 
         {filterLabel && (

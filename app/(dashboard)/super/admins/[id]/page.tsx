@@ -154,8 +154,8 @@ export default function StaffViewPage() {
               <div className="flex items-start gap-2.5 text-[12px] text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-xl px-4 py-3">
                 <AlertTriangle size={15} className="mt-0.5 shrink-0" />
                 <p>
-                  This admin is not assigned to any branch. They can sign in, but every page will fail
-                  and log them straight back out until a branch is assigned below.
+                  This admin has no branch yet, so they cannot open any records after signing in.
+                  Assign a branch below to give them access.
                 </p>
               </div>
             )}

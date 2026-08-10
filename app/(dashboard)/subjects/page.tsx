@@ -29,7 +29,7 @@ export default function SubjectsPage() {
   const [error, setError] = useState<string | null>(null);
   const [confirmState, setConfirmState] = useState<{ title: string; description?: string; onConfirm: () => void } | null>(null);
 
-  const { levels, derived, loading: levelsLoading } = useClassArms();
+  const { levels, loading: levelsLoading } = useClassArms();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -127,13 +127,6 @@ export default function SubjectsPage() {
             <Plus size={14} /> New subject
           </Button>
         </div>
-
-        {derived && levels.length > 0 && (
-          <p className="text-[12px] text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-3 py-2.5">
-            The class list endpoint is not mounted on the API, so these class filters are rebuilt from
-            existing teacher assignments. Levels with no assigned teacher will not appear.
-          </p>
-        )}
 
         <motion.div
           className="bg-white rounded-xl border border-[#E5E7EB] overflow-hidden"

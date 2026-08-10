@@ -26,7 +26,7 @@ interface OfferingChoice {
 }
 
 export default function TimetablePage() {
-  const { arms, derived, loading: armsLoading } = useClassArms();
+  const { arms, loading: armsLoading } = useClassArms();
   const [sessions, setSessions] = useState<AcademicSession[]>([]);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [armId, setArmId] = useState("");
@@ -183,13 +183,6 @@ export default function TimetablePage() {
             <Plus size={14} /> Add period
           </Button>
         </div>
-
-        {derived && (
-          <p className="text-[12px] text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-3 py-2.5">
-            The class list endpoint is not mounted on the API, so this class list is rebuilt from existing
-            teacher and enrollment records. Classes with no teacher and no students yet will not appear.
-          </p>
-        )}
 
         <motion.div
           className="bg-white rounded-xl border border-[#E5E7EB] overflow-hidden"

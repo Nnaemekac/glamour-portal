@@ -31,7 +31,7 @@ export default function TeacherViewPage() {
   const [assigning, setAssigning] = useState(false);
   const [confirmState, setConfirmState] = useState<{ title: string; description?: string; confirmLabel?: string; onConfirm: () => void } | null>(null);
 
-  const { arms, derived, loading: armsLoading } = useClassArms();
+  const { arms, loading: armsLoading } = useClassArms();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -294,12 +294,6 @@ export default function TeacherViewPage() {
             value={selectedArm}
             onChange={(e) => setSelectedArm(e.target.value)}
           />
-          {derived && (
-            <p className="text-[12px] text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-3 py-2.5">
-              The class list endpoint is not mounted on the API, so this list is rebuilt from existing
-              teacher and enrollment records. Classes with no teacher and no students yet will not appear.
-            </p>
-          )}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" type="button" onClick={() => setAssignOpen(false)}>Cancel</Button>
             <Button type="button" loading={assigning} disabled={!selectedArm} onClick={assignClass}>Assign</Button>

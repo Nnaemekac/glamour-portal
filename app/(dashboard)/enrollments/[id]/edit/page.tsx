@@ -27,7 +27,7 @@ const STATUS_OPTIONS = [
 export default function EditEnrollmentPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { arms, derived } = useClassArms();
+  const { arms } = useClassArms();
 
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
   const [loading, setLoading] = useState(true);
@@ -132,12 +132,6 @@ export default function EditEnrollmentPage() {
                   value={enrollmentDate}
                   onChange={(e) => setEnrollmentDate(e.target.value)}
                 />
-                {derived && (
-                  <p className="text-[12px] text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-3 py-2.5">
-                    The class list endpoint is not mounted on the API, so this list is rebuilt from existing
-                    teacher and enrollment records.
-                  </p>
-                )}
               </div>
             </motion.section>
 

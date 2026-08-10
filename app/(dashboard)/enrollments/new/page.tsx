@@ -26,7 +26,7 @@ export default function NewEnrollmentPage() {
 function NewEnrollmentForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { arms, derived } = useClassArms();
+  const { arms } = useClassArms();
 
   const [students, setStudents] = useState<Student[]>([]);
   const [sessions, setSessions] = useState<AcademicSession[]>([]);
@@ -135,12 +135,6 @@ function NewEnrollmentForm() {
                   value={enrollmentDate}
                   onChange={(e) => setEnrollmentDate(e.target.value)}
                 />
-                {derived && (
-                  <p className="text-[12px] text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-3 py-2.5">
-                    The class list endpoint is not mounted on the API, so this list is rebuilt from existing
-                    teacher and enrollment records. Classes with no teacher and no students yet will not appear.
-                  </p>
-                )}
               </div>
             </motion.section>
 

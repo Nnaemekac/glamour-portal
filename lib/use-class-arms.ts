@@ -19,7 +19,6 @@ export interface ClassLevelOption {
 export function useClassArms() {
   const [arms, setArms] = useState<ClassArmOption[]>([]);
   const [levels, setLevels] = useState<ClassLevelOption[]>([]);
-  const [derived, setDerived] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -42,11 +41,10 @@ export function useClassArms() {
             .map((a) => ({ id: a.level_id, name: a.level_name ?? a.level_id }))
         )
       );
-      setDerived(false);
       setLoading(false);
       return;
     } catch {
-      setDerived(true);
+      /* fall back to rebuilding the list from teacher and enrollment records */
     }
 
     const armMap = new Map<string, ClassArmOption>();
@@ -104,7 +102,7 @@ export function useClassArms() {
 
   useEffect(() => { load(); }, [load]);
 
-  return { arms, levels, derived, loading, reload: load };
+  return { arms, levels, loading, reload: load };
 }
 
 function dedupe(items: ClassLevelOption[]) {

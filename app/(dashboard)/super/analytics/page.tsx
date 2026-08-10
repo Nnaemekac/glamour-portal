@@ -31,7 +31,7 @@ export default function AnalyticsPage() {
   const [error, setError] = useState<string | null>(null);
   const [sessions, setSessions] = useState<AcademicSession[]>([]);
   const [filters, setFilters] = useState<StatFilterValue>({ session_id: "", class_level_id: "", class_arm_id: "" });
-  const { arms, levels, derived } = useClassArms();
+  const { arms, levels } = useClassArms();
 
   useEffect(() => {
     sessionsApi.list({ limit: 50 })
@@ -172,7 +172,6 @@ export default function AnalyticsPage() {
           arms={arms}
           value={filters}
           onChange={setFilters}
-          derived={derived}
         />
 
         {loading ? (
