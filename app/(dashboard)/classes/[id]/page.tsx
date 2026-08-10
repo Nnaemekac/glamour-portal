@@ -75,6 +75,8 @@ export default function ClassDetailsPage() {
   const [selectedSession, setSelectedSession] = useState("");
   const [selectedTeacher, setSelectedTeacher] = useState("");
   const [selectedSubject, setSelectedSubject] = useState("");
+  const [teacherForSubject, setTeacherForSubject] = useState<SubjectRow | null>(null);
+  const [selectedSubjectTeacher, setSelectedSubjectTeacher] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirmState, setConfirmState] = useState<{ title: string; description?: string; confirmLabel?: string; onConfirm: () => void } | null>(null);
 
@@ -111,17 +113,25 @@ export default function ClassDetailsPage() {
     if (studentRes.status === "fulfilled") setStudents(studentRes.value.data.data);
     if (subjectRes.status === "fulfilled") setSubjects(subjectRes.value.data.data);
     setOfferings(offeringRes.status === "fulfilled" ? offeringRes.value.data : null);
+    let sessionForTimetable = "";
     if (sessionRes.status === "fulfilled") {
       const list = sessionRes.value.data.data;
       setSessions(list);
-      const active = list.find((s) => s.is_active);
-      if (active) setSelectedSession(active.id);
+      const chosen = list.find((s) => s.is_active) ?? list[0];
+      if (chosen) {
+        setSelectedSession(chosen.id);
+        sessionForTimetable = chosen.id;
+      }
     }
 
-    try {
-      const tt = await timetablesApi.get({ class_arm_id: id });
-      setEntries(tt.data.entries);
-    } catch {
+    if (sessionForTimetable) {
+      try {
+        const tt = await timetablesApi.get({ class_arm_id: id, session_id: sessionForTimetable });
+        setEntries(tt.data.entries);
+      } catch {
+        setEntries([]);
+      }
+    } else {
       setEntries([]);
     }
 
@@ -239,6 +249,22 @@ export default function ClassDetailsPage() {
       load();
     } catch (err) {
       toast.error(apiError(err, "Failed to add subject"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function assignTeacherToSubject() {
+    if (!teacherForSubject?.offeringId || !selectedSubjectTeacher) return;
+    setSaving(true);
+    try {
+      await teacherAssignmentsApi.assignSubjects(selectedSubjectTeacher, [teacherForSubject.offeringId]);
+      toast.success("Teacher assigned to subject");
+      setTeacherForSubject(null);
+      setSelectedSubjectTeacher("");
+      load();
+    } catch (err) {
+      toast.error(apiError(err, "Failed to assign teacher"));
     } finally {
       setSaving(false);
     }
@@ -520,7 +546,12 @@ export default function ClassDetailsPage() {
                                     {s.teacher.first_name} {s.teacher.last_name}
                                   </Link>
                                 ) : (
-                                  <span className="text-[#D1D5DB]">Unassigned</span>
+                                  <button
+                                    onClick={() => { setTeacherForSubject(s); setSelectedSubjectTeacher(""); }}
+                                    className="inline-flex items-center gap-1 text-[12px] font-medium text-[#1B3A8E] hover:underline"
+                                  >
+                                    <Plus size={12} /> Assign teacher
+                                  </button>
                                 )}
                               </td>
                               <td className="px-5 py-3.5 text-right">
@@ -628,6 +659,34 @@ export default function ClassDetailsPage() {
           <div className="flex justify-end gap-2">
             <Button variant="secondary" type="button" onClick={() => setAssignOpen(false)}>Cancel</Button>
             <Button type="button" loading={saving} disabled={!selectedTeacher} onClick={assignTeacher}>Assign</Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={!!teacherForSubject}
+        onClose={() => setTeacherForSubject(null)}
+        title={`Assign a teacher to ${teacherForSubject?.name ?? "subject"}`}
+      >
+        <div className="space-y-4">
+          <Select
+            label="Teacher"
+            options={teachers.map((t) => ({
+              label: `${t.first_name} ${t.last_name} — ${t.employee_number}`,
+              value: t.id,
+            }))}
+            placeholder={teachers.length ? "Select a teacher" : "No teachers added yet"}
+            value={selectedSubjectTeacher}
+            onChange={(e) => setSelectedSubjectTeacher(e.target.value)}
+          />
+          <p className="text-[12px] text-[#9CA3AF] bg-[#F9FAFB] rounded-lg px-3 py-2.5">
+            Once a subject has a teacher, it can be placed on this class&apos;s timetable.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" type="button" onClick={() => setTeacherForSubject(null)}>Cancel</Button>
+            <Button type="button" loading={saving} disabled={!selectedSubjectTeacher} onClick={assignTeacherToSubject}>
+              Assign teacher
+            </Button>
           </div>
         </div>
       </Modal>

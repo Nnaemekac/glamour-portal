@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { CalendarRange, Plus, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -26,11 +27,13 @@ interface OfferingChoice {
 }
 
 export default function TimetablePage() {
+  const router = useRouter();
   const { arms, loading: armsLoading } = useClassArms();
   const [sessions, setSessions] = useState<AcademicSession[]>([]);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [armId, setArmId] = useState("");
   const [sessionId, setSessionId] = useState("");
+  const [sessionsLoaded, setSessionsLoaded] = useState(false);
 
   const [timetable, setTimetable] = useState<Timetable | null>(null);
   const [entries, setEntries] = useState<TimetableEntry[]>([]);
@@ -52,10 +55,11 @@ export default function TimetablePage() {
         if (sessionRes.status === "fulfilled") {
           const list = sessionRes.value.data.data;
           setSessions(list);
-          const active = list.find((s) => s.is_active);
-          if (active) setSessionId(active.id);
+          const chosen = list.find((s) => s.is_active) ?? list[0];
+          if (chosen) setSessionId(chosen.id);
         }
         if (teacherRes.status === "fulfilled") setTeachers(teacherRes.value.data.data);
+        setSessionsLoaded(true);
       }
     );
   }, []);
@@ -65,11 +69,11 @@ export default function TimetablePage() {
   }, [arms, armId]);
 
   const load = useCallback(async () => {
-    if (!armId) return;
+    if (!armId || !sessionsLoaded || !sessionId) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await timetablesApi.get({ class_arm_id: armId, session_id: sessionId || undefined });
+      const res = await timetablesApi.get({ class_arm_id: armId, session_id: sessionId });
       setTimetable(res.data.timetable);
       setEntries(res.data.entries);
     } catch (err) {
@@ -79,7 +83,7 @@ export default function TimetablePage() {
     } finally {
       setLoading(false);
     }
-  }, [armId, sessionId]);
+  }, [armId, sessionId, sessionsLoaded]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -200,8 +204,20 @@ export default function TimetablePage() {
             <Spinner />
           ) : error ? (
             <ErrorState message={error} onRetry={load} />
+          ) : sessionsLoaded && sessions.length === 0 ? (
+            <EmptyState
+              icon={CalendarRange}
+              title="No academic session yet"
+              description="A timetable belongs to a session. Create one and mark it active, then come back."
+              action={{ label: "Go to sessions", onClick: () => router.push("/sessions") }}
+            />
           ) : !armId ? (
-            <EmptyState icon={CalendarRange} title="No class selected" description="Choose a class above to view its weekly timetable." />
+            <EmptyState
+              icon={CalendarRange}
+              title="No class selected"
+              description={arms.length ? "Choose a class above to view its weekly timetable." : "Create a class first, then build its timetable."}
+              action={arms.length ? undefined : { label: "Go to classes", onClick: () => router.push("/classes") }}
+            />
           ) : entries.length === 0 ? (
             <EmptyState
               icon={CalendarRange}
@@ -257,7 +273,7 @@ export default function TimetablePage() {
           <Select
             label="Subject & teacher"
             options={offerings.map((o) => ({ label: o.label, value: o.key }))}
-            placeholder={offerings.length ? "Select subject and teacher" : "No subject assignments for this class"}
+            placeholder={offerings.length ? "Select subject and teacher" : "No subject has a teacher yet"}
             value={offeringKey}
             onChange={(e) => setOfferingKey(e.target.value)}
           />
@@ -273,10 +289,19 @@ export default function TimetablePage() {
           </div>
           <Input label="Room" placeholder="Optional" value={room} onChange={(e) => setRoom(e.target.value)} />
           {offerings.length === 0 && (
-            <p className="text-[12px] text-[#9CA3AF] bg-[#F9FAFB] rounded-lg px-3 py-2.5">
-              A period can only be scheduled for a teacher already assigned to that subject in this class.
-              Assign the subject to a teacher first.
-            </p>
+            <div className="flex items-start justify-between gap-3 text-[12px] text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-3 py-2.5">
+              <p>
+                Nothing to schedule yet. Subjects are set up on the class itself — add them
+                to {armLabel || "this class"} and give each one a teacher, then come back here.
+              </p>
+              <button
+                type="button"
+                onClick={() => router.push(`/classes/${armId}`)}
+                className="shrink-0 font-semibold underline underline-offset-2 hover:no-underline whitespace-nowrap"
+              >
+                Open {armLabel || "class"}
+              </button>
+            </div>
           )}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" type="button" onClick={() => setAddOpen(false)}>Cancel</Button>
