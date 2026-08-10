@@ -102,9 +102,16 @@ export default function ClassForm({ arm }: { arm?: ClassArm }) {
             <span className="text-[13px] text-[#374151]">Active</span>
           </label>
           {!isEdit && levels.length === 0 && (
-            <p className="text-[12px] text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-3 py-2.5">
-              Create a class level first from the Class levels button on the Classes page.
-            </p>
+            <div className="flex items-center justify-between gap-3 text-[12px] text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-3 py-2.5">
+              <p>There are no class levels yet. A class has to sit under one.</p>
+              <button
+                type="button"
+                onClick={() => router.push("/classes")}
+                className="shrink-0 font-semibold underline underline-offset-2 hover:no-underline"
+              >
+                Create one
+              </button>
+            </div>
           )}
         </div>
       </motion.section>

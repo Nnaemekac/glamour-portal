@@ -13,6 +13,7 @@ import Modal from "@/components/ui/modal";
 import Select from "@/components/ui/select";
 import Tabs, { TabItem } from "@/components/ui/tabs";
 import Spinner from "@/components/ui/spinner";
+import EmptyState from "@/components/ui/empty-state";
 import ErrorState from "@/components/ui/error-state";
 import ConfirmModal from "@/components/ui/confirm-modal";
 import RecordHeader from "@/components/ui/record-header";
@@ -382,7 +383,12 @@ export default function ClassDetailsPage() {
             >
               {tab === "students" && (
                 enrollments.length === 0 ? (
-                  <p className="px-5 py-10 text-[13px] text-[#9CA3AF] text-center">No students enrolled in this class.</p>
+                  <EmptyState
+                    icon={Users}
+                    title="No students in this class"
+                    description="Enroll a student to build the class register."
+                    action={{ label: "Enroll student", onClick: () => setEnrollOpen(true) }}
+                  />
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[620px]">
@@ -429,7 +435,12 @@ export default function ClassDetailsPage() {
 
               {tab === "teachers" && (
                 classTeachers.length === 0 ? (
-                  <p className="px-5 py-10 text-[13px] text-[#9CA3AF] text-center">No teachers assigned to this class.</p>
+                  <EmptyState
+                    icon={Users}
+                    title="No teachers on this class"
+                    description="Assign a teacher so they can take attendance and record results."
+                    action={{ label: "Assign teacher", onClick: () => setAssignOpen(true) }}
+                  />
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[560px]">
@@ -471,9 +482,12 @@ export default function ClassDetailsPage() {
               {tab === "subjects" && (
                 <>
                   {subjectRows.length === 0 ? (
-                    <p className="px-5 py-10 text-[13px] text-[#9CA3AF] text-center">
-                      No subjects offered in this class yet.
-                    </p>
+                    <EmptyState
+                      icon={FlaskConical}
+                      title="No subjects in this class"
+                      description="Add the subjects taught here, then assign a teacher to each one."
+                      action={{ label: "Add subject", onClick: () => setSubjectOpen(true) }}
+                    />
                   ) : (
                     <div className="overflow-x-auto">
                       <table className="w-full min-w-[600px]">

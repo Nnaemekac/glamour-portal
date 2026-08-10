@@ -3,20 +3,24 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import Header from "@/components/layout/header";
 import Button from "@/components/ui/button";
 import Badge from "@/components/ui/badge";
+import Modal from "@/components/ui/modal";
+import Select from "@/components/ui/select";
 import Spinner from "@/components/ui/spinner";
+import EmptyState from "@/components/ui/empty-state";
 import ErrorState from "@/components/ui/error-state";
 import ConfirmModal from "@/components/ui/confirm-modal";
 import RecordHeader from "@/components/ui/record-header";
 import { DetailCard, DetailGrid, DetailRow } from "@/components/ui/detail";
-import { apiError, subjectsApi, teachersApi } from "@/lib/api";
+import { apiError, sessionsApi, subjectOfferingsApi, subjectsApi, teachersApi } from "@/lib/api";
 import { useClassArms } from "@/lib/use-class-arms";
 import { formatDate } from "@/lib/format";
-import type { Subject, Teacher } from "@/lib/types";
+import { BookOpen } from "lucide-react";
+import type { AcademicSession, Subject, Teacher } from "@/lib/types";
 
 interface OfferingRow {
   offeringId: string;
@@ -33,7 +37,22 @@ export default function SubjectViewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const { levels } = useClassArms();
+  const { levels, arms } = useClassArms();
+  const [sessions, setSessions] = useState<AcademicSession[]>([]);
+  const [addOpen, setAddOpen] = useState(false);
+  const [selectedArm, setSelectedArm] = useState("");
+  const [selectedSession, setSelectedSession] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    sessionsApi.list({ limit: 50 })
+      .then((res) => {
+        setSessions(res.data.data);
+        const active = res.data.data.find((s) => s.is_active);
+        if (active) setSelectedSession(active.id);
+      })
+      .catch(() => setSessions([]));
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -80,6 +99,29 @@ export default function SubjectViewPage() {
     }
   }
 
+  async function addToClass() {
+    if (!selectedArm || !selectedSession) {
+      toast.error("Select a class and a session");
+      return;
+    }
+    setSaving(true);
+    try {
+      await subjectOfferingsApi.create({
+        subject_id: id,
+        class_arm_id: selectedArm,
+        session_id: selectedSession,
+      });
+      toast.success("Subject added to class");
+      setAddOpen(false);
+      setSelectedArm("");
+      load();
+    } catch (err) {
+      toast.error(apiError(err, "Failed to add subject to class"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const levelName = levels.find((l) => l.id === subject?.class_level_id)?.name ?? null;
 
   return (
@@ -107,6 +149,9 @@ export default function SubjectViewPage() {
               }
               actions={
                 <>
+                  <Button variant="secondary" size="sm" onClick={() => setAddOpen(true)}>
+                    <Plus size={13} /> Add to class
+                  </Button>
                   <Link href={`/subjects/${subject.id}/edit`}>
                     <Button size="sm"><Pencil size={13} /> Edit</Button>
                   </Link>
@@ -156,14 +201,52 @@ export default function SubjectViewPage() {
                   </table>
                 </div>
               ) : (
-                <p className="px-5 py-8 text-[13px] text-[#9CA3AF] text-center">
-                  This subject is not assigned to any class or teacher yet.
-                </p>
+                <EmptyState
+                  icon={BookOpen}
+                  title="Not offered in any class yet"
+                  description="Add this subject to a class, then assign a teacher to it from that teacher's page."
+                  action={{ label: "Add to class", onClick: () => setAddOpen(true) }}
+                />
               )}
             </DetailCard>
           </>
         )}
       </main>
+
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title={`Add ${subject?.name ?? "subject"} to a class`}>
+        <div className="space-y-4">
+          <Select
+            label="Class"
+            options={arms.map((a) => ({ label: a.label, value: a.id }))}
+            placeholder={arms.length ? "Select a class" : "No classes created yet"}
+            value={selectedArm}
+            onChange={(e) => setSelectedArm(e.target.value)}
+          />
+          <Select
+            label="Academic session"
+            options={sessions.map((s) => ({ label: s.is_active ? `${s.name} (active)` : s.name, value: s.id }))}
+            placeholder="Select a session"
+            value={selectedSession}
+            onChange={(e) => setSelectedSession(e.target.value)}
+          />
+          {arms.length === 0 && (
+            <div className="flex items-center justify-between gap-3 text-[12px] text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-3 py-2.5">
+              <p>There are no classes yet.</p>
+              <button
+                type="button"
+                onClick={() => router.push("/classes")}
+                className="shrink-0 font-semibold underline underline-offset-2 hover:no-underline"
+              >
+                Create one
+              </button>
+            </div>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" type="button" onClick={() => setAddOpen(false)}>Cancel</Button>
+            <Button type="button" loading={saving} disabled={!selectedArm} onClick={addToClass}>Add to class</Button>
+          </div>
+        </div>
+      </Modal>
 
       <ConfirmModal
         open={confirmOpen}

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { KeyRound, Pencil, Trash2, Users } from "lucide-react";
+import { KeyRound, Pencil, Trash2, UserPlus, Users } from "lucide-react";
 import toast from "react-hot-toast";
 import Header from "@/components/layout/header";
 import Button from "@/components/ui/button";
@@ -118,6 +118,9 @@ export default function StudentViewPage() {
               }
               actions={
                 <>
+                  <Link href={`/enrollments/new?student_id=${student.id}`}>
+                    <Button variant="secondary" size="sm"><UserPlus size={13} /> Enroll in class</Button>
+                  </Link>
                   <Button variant="secondary" size="sm" onClick={resetPassword}>
                     <KeyRound size={13} /> Reset password
                   </Button>

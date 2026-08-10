@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { KeyRound, Pencil, Plus, UserX, X } from "lucide-react";
+import { FlaskConical, KeyRound, Pencil, Plus, Users, UserX, X } from "lucide-react";
 import toast from "react-hot-toast";
 import Header from "@/components/layout/header";
 import Button from "@/components/ui/button";
@@ -11,6 +11,7 @@ import Badge from "@/components/ui/badge";
 import Modal from "@/components/ui/modal";
 import Select from "@/components/ui/select";
 import Spinner from "@/components/ui/spinner";
+import EmptyState from "@/components/ui/empty-state";
 import ErrorState from "@/components/ui/error-state";
 import ConfirmModal from "@/components/ui/confirm-modal";
 import RecordHeader from "@/components/ui/record-header";
@@ -237,7 +238,12 @@ export default function TeacherViewPage() {
                   ))}
                 </div>
               ) : (
-                <p className="px-5 py-8 text-[13px] text-[#9CA3AF] text-center">No classes assigned yet.</p>
+                <EmptyState
+                  icon={Users}
+                  title="Not assigned to a class"
+                  description="Assign this teacher to a class so they appear on its register."
+                  action={{ label: "Assign class", onClick: () => setAssignOpen(true) }}
+                />
               )}
             </DetailCard>
 
@@ -278,7 +284,20 @@ export default function TeacherViewPage() {
                   </table>
                 </div>
               ) : (
-                <p className="px-5 py-8 text-[13px] text-[#9CA3AF] text-center">No subjects assigned yet.</p>
+                <EmptyState
+                  icon={FlaskConical}
+                  title="No subjects assigned"
+                  description="Subjects are added to a class first. Open a class, add the subject there, then it can be assigned to this teacher."
+                  action={{
+                    label: teacher.assigned_classes?.length ? "Open their class" : "Go to classes",
+                    onClick: () =>
+                      router.push(
+                        teacher.assigned_classes?.length
+                          ? `/classes/${teacher.assigned_classes[0].class_arm_id}`
+                          : "/classes"
+                      ),
+                  }}
+                />
               )}
             </DetailCard>
           </>

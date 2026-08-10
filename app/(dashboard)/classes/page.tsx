@@ -220,12 +220,23 @@ export default function ClassesPage() {
           ) : error ? (
             <ErrorState message={error} onRetry={load} />
           ) : filtered.length === 0 ? (
-            <EmptyState
-              icon={BookOpen}
-              title="No classes found"
-              description={search ? "Try a different class name." : "Create a class level first, then add classes under it."}
-              action={!search ? { label: "New class", onClick: () => router.push("/classes/new") } : undefined}
-            />
+            search ? (
+              <EmptyState icon={BookOpen} title="No classes found" description="Try a different class name." />
+            ) : levels.length === 0 ? (
+              <EmptyState
+                icon={Layers}
+                title="Start with a class level"
+                description="Levels are year groups like JSS 1 or Primary 4. Create one, then add classes under it."
+                action={{ label: "Create class level", onClick: () => { setLevelsOpen(true); openCreateLevel(); } }}
+              />
+            ) : (
+              <EmptyState
+                icon={BookOpen}
+                title="No classes yet"
+                description={`You have ${levels.length} class level${levels.length > 1 ? "s" : ""}. Add a class such as A or B under one of them.`}
+                action={{ label: "New class", onClick: () => router.push("/classes/new") }}
+              />
+            )
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[780px]">
