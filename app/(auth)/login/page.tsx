@@ -35,8 +35,7 @@ export default function LoginPage() {
   } = useForm<FormData>({ resolver: zodResolver(schema) });
 
   function devBypass(targetMode: LoginMode) {
-    const fakeToken = "dev-token-" + Date.now();
-    setToken(fakeToken);
+    setToken("dev-token");
     if (targetMode === "super") {
       setRole("SUPER_ADMIN");
       setUser({ email: "dev@test.com", role: "SUPER_ADMIN" });

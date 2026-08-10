@@ -4,6 +4,7 @@ const nextConfig: NextConfig = {
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "www.glamourgroupschools.com.ng" },
+      { protocol: "https", hostname: "res.cloudinary.com" },
     ],
   },
 };

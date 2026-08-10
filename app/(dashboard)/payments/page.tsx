@@ -2,7 +2,8 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { motion } from "framer-motion";
-import { CreditCard, CheckCircle2, XCircle, ChevronLeft, ChevronRight } from "lucide-react";
+import Link from "next/link";
+import { CreditCard, CheckCircle2, XCircle, ChevronLeft, ChevronRight, Eye } from "lucide-react";
 import toast from "react-hot-toast";
 import Header from "@/components/layout/header";
 import Badge from "@/components/ui/badge";
@@ -135,8 +136,10 @@ export default function PaymentsPage() {
                 {payments.map((p) => (
                   <tr key={p.id} className="border-b border-[#F9FAFB] last:border-0 hover:bg-[#FAFAFA] transition-colors">
                     <td className="px-5 py-3.5">
-                      <p className="text-[13px] font-medium text-[#111827]">{p.first_name} {p.last_name}</p>
-                      <p className="text-[11px] text-[#9CA3AF] mt-0.5 font-mono">{p.admission_number}</p>
+                      <Link href={`/payments/${p.id}`} className="block group/name">
+                        <span className="block text-[13px] font-medium text-[#111827] group-hover/name:text-[#1B3A8E] transition-colors">{p.first_name} {p.last_name}</span>
+                        <span className="block text-[11px] text-[#9CA3AF] mt-0.5 font-mono">{p.admission_number}</span>
+                      </Link>
                     </td>
                     <td className="px-5 py-3.5 text-[13px] text-[#374151]">{p.payment_method.replace(/_/g, " ")}</td>
                     <td className="px-5 py-3.5 font-mono text-[11px] text-[#9CA3AF]">{p.transaction_reference ?? "—"}</td>
@@ -144,8 +147,12 @@ export default function PaymentsPage() {
                     <td className="px-5 py-3.5 text-[12px] text-[#9CA3AF]">{new Date(p.payment_date).toLocaleDateString("en-GB")}</td>
                     <td className="px-5 py-3.5"><Badge status={p.status}>{p.status}</Badge></td>
                     <td className="px-5 py-3.5">
+                      <div className="flex items-center gap-1.5 justify-end">
+                        <Link href={`/payments/${p.id}`} className="p-1.5 rounded-md hover:bg-[#F3F4F6] text-[#9CA3AF] hover:text-[#374151] transition-colors" title="View">
+                          <Eye size={13} />
+                        </Link>
                       {p.status === "PENDING" && (
-                        <div className="flex items-center gap-1.5 justify-end">
+                        <>
                           <button
                             onClick={() => approve(p.id)}
                             disabled={actioning === p.id}
@@ -160,8 +167,9 @@ export default function PaymentsPage() {
                           >
                             <XCircle size={12} /> Reject
                           </button>
-                        </div>
+                        </>
                       )}
+                      </div>
                     </td>
                   </tr>
                 ))}

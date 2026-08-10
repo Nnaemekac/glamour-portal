@@ -26,5 +26,21 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/login", "/super/:path*", "/dashboard", "/students/:path*", "/teachers/:path*", "/classes/:path*", "/sessions/:path*", "/payments/:path*", "/reports/:path*"],
+  matcher: [
+    "/login",
+    "/super/:path*",
+    "/dashboard",
+    "/students/:path*",
+    "/teachers/:path*",
+    "/parents/:path*",
+    "/enrollments/:path*",
+    "/classes/:path*",
+    "/subjects/:path*",
+    "/timetable/:path*",
+    "/sessions/:path*",
+    "/announcements/:path*",
+    "/payments/:path*",
+    "/branches/:path*",
+    "/reports/:path*",
+  ],
 };

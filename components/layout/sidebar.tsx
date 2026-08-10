@@ -17,6 +17,10 @@ import {
   TrendingUp,
   FlaskConical,
   DollarSign,
+  HeartHandshake,
+  CalendarRange,
+  Megaphone,
+  ClipboardList,
 } from "lucide-react";
 import clsx from "clsx";
 import { clearAuth, getRole } from "@/lib/auth";
@@ -27,9 +31,13 @@ const adminNav = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/students", label: "Students", icon: GraduationCap },
   { href: "/teachers", label: "Teachers", icon: Users },
+  { href: "/parents", label: "Parents", icon: HeartHandshake },
+  { href: "/enrollments", label: "Enrollments", icon: ClipboardList },
   { href: "/classes", label: "Classes", icon: BookOpen },
   { href: "/subjects", label: "Subjects", icon: FlaskConical },
+  { href: "/timetable", label: "Timetable", icon: CalendarRange },
   { href: "/sessions", label: "Sessions", icon: CalendarDays },
+  { href: "/announcements", label: "Announcements", icon: Megaphone },
   { href: "/payments", label: "Payments", icon: CreditCard },
   { href: "/branches", label: "Branch Profile", icon: Building2 },
   { href: "/reports", label: "Reports", icon: BarChart3 },
@@ -38,7 +46,7 @@ const adminNav = [
 const superNav = [
   { href: "/super", label: "Overview", icon: LayoutDashboard },
   { href: "/super/branches", label: "Branches", icon: Building2 },
-  { href: "/super/admins", label: "Admins", icon: UserCog },
+  { href: "/super/admins", label: "Staff", icon: UserCog },
   { href: "/super/fees", label: "Fees", icon: DollarSign },
   { href: "/super/analytics", label: "Analytics", icon: TrendingUp },
 ];

@@ -1,92 +1,78 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { Plus, Pencil, Trash2, FlaskConical, ChevronLeft, ChevronRight } from "lucide-react";
+import { Plus, Pencil, Trash2, FlaskConical, Eye, Search } from "lucide-react";
 import toast from "react-hot-toast";
 import Header from "@/components/layout/header";
 import Button from "@/components/ui/button";
-import Input from "@/components/ui/input";
 import Badge from "@/components/ui/badge";
-import Modal from "@/components/ui/modal";
-import { subjectsApi } from "@/lib/api";
-import { Subject, Pagination } from "@/lib/types";
+import Spinner from "@/components/ui/spinner";
 import EmptyState from "@/components/ui/empty-state";
 import ErrorState from "@/components/ui/error-state";
 import ConfirmModal from "@/components/ui/confirm-modal";
-
-const schema = z.object({
-  code: z.string().min(1),
-  name: z.string().min(1),
-  description: z.string().optional(),
-  is_elective: z.boolean().optional(),
-});
-
-type FormData = z.infer<typeof schema>;
+import PaginationBar from "@/components/ui/pagination-bar";
+import { apiError, subjectsApi } from "@/lib/api";
+import { useClassArms } from "@/lib/use-class-arms";
+import { Subject, Pagination } from "@/lib/types";
 
 export default function SubjectsPage() {
+  const router = useRouter();
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [pagination, setPagination] = useState<Pagination>({ page: 1, limit: 20, total: 0, pages: 0 });
   const [loading, setLoading] = useState(true);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editSubject, setEditSubject] = useState<Subject | null>(null);
-  const [submitting, setSubmitting] = useState(false);
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
+  const [levelFilter, setLevelFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [confirmState, setConfirmState] = useState<{ title: string; description?: string; onConfirm: () => void } | null>(null);
 
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<FormData>({ resolver: zodResolver(schema) });
+  const { levels, derived, loading: levelsLoading } = useClassArms();
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await subjectsApi.list({ page, limit: 20 });
+      const res = await subjectsApi.list({
+        page,
+        limit: 20,
+        class_level_id: levelFilter || undefined,
+      });
       setSubjects(res.data.data);
       setPagination(res.data.pagination);
-    } catch (err: unknown) {
-      setError((err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? "Failed to load subjects");
-    } finally { setLoading(false); }
-  }, [page]);
+    } catch (err) {
+      setError(apiError(err, "Failed to load subjects"));
+    } finally {
+      setLoading(false);
+    }
+  }, [page, levelFilter]);
 
   useEffect(() => { load(); }, [load]);
 
-  function openCreate() { setEditSubject(null); reset({ code: "", name: "", description: "", is_elective: false }); setModalOpen(true); }
-  function openEdit(s: Subject) {
-    setEditSubject(s);
-    reset({ code: s.code, name: s.name, description: s.description ?? "", is_elective: s.is_elective });
-    setModalOpen(true);
-  }
+  const filtered = search
+    ? subjects.filter((s) => {
+        const q = search.toLowerCase();
+        return s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q);
+      })
+    : subjects;
 
-  async function onSubmit(data: FormData) {
-    setSubmitting(true);
-    try {
-      if (editSubject) {
-        await subjectsApi.update(editSubject.id, data);
-        toast.success("Subject updated");
-      } else {
-        await subjectsApi.create(data);
-        toast.success("Subject created");
-      }
-      setModalOpen(false);
-      reset();
-      load();
-    } catch (err: unknown) {
-      toast.error((err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? "Failed");
-    } finally { setSubmitting(false); }
-  }
+  const levelName = (id?: string | null) => levels.find((l) => l.id === id)?.name ?? null;
 
-  function deleteSubject(id: string) {
+  function deleteSubject(id: string, name: string) {
     setConfirmState({
       title: "Delete subject",
-      description: "All related assignments, offerings, and exam data will also be removed.",
+      description: `${name} and all related offerings, assignments and exam data will be removed.`,
       onConfirm: async () => {
         setConfirmState(null);
-        try { await subjectsApi.delete(id); toast.success("Subject deleted"); load(); }
-        catch { toast.error("Failed to delete subject"); }
+        try {
+          await subjectsApi.delete(id);
+          toast.success("Subject deleted");
+          load();
+        } catch (err) {
+          toast.error(apiError(err, "Failed to delete subject"));
+        }
       },
     });
   }
@@ -96,79 +82,133 @@ export default function SubjectsPage() {
       <Header title="Subjects" />
       <main className="flex-1 p-6 max-w-6xl mx-auto w-full space-y-4">
 
-        <div className="flex items-center justify-between">
-          <p className="text-[13px] text-[#9CA3AF]">{pagination.total} subject{pagination.total !== 1 ? "s" : ""}</p>
-          <Button onClick={openCreate}><Plus size={14} /> New subject</Button>
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="relative">
+              <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#9CA3AF]" />
+              <input
+                type="text"
+                placeholder="Search subject or code"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-8 pr-3 py-2 text-[13px] border border-[#E5E7EB] rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#1B3A8E] w-60 placeholder-[#9CA3AF]"
+              />
+            </div>
+            <div className="flex items-center gap-1 flex-wrap">
+              <button
+                onClick={() => { setLevelFilter(""); setPage(1); }}
+                className={`px-3 py-1.5 rounded-lg text-[12px] font-medium transition-colors ${
+                  levelFilter === ""
+                    ? "bg-[#111827] text-white"
+                    : "bg-white border border-[#E5E7EB] text-[#6B7280] hover:border-[#D1D5DB]"
+                }`}
+              >
+                All classes
+              </button>
+              {levels.map((l) => (
+                <button
+                  key={l.id}
+                  onClick={() => { setLevelFilter(l.id); setPage(1); }}
+                  className={`px-3 py-1.5 rounded-lg text-[12px] font-medium transition-colors ${
+                    levelFilter === l.id
+                      ? "bg-[#111827] text-white"
+                      : "bg-white border border-[#E5E7EB] text-[#6B7280] hover:border-[#D1D5DB]"
+                  }`}
+                >
+                  {l.name}
+                </button>
+              ))}
+              {!levelsLoading && levels.length === 0 && (
+                <span className="text-[12px] text-[#9CA3AF]">No class levels available to filter by</span>
+              )}
+            </div>
+          </div>
+          <Button onClick={() => router.push("/subjects/new")}>
+            <Plus size={14} /> New subject
+          </Button>
         </div>
 
-        <motion.div className="bg-white rounded-xl border border-[#E5E7EB] overflow-hidden" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
+        {derived && levels.length > 0 && (
+          <p className="text-[12px] text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-3 py-2.5">
+            The class list endpoint is not mounted on the API, so these class filters are rebuilt from
+            existing teacher assignments. Levels with no assigned teacher will not appear.
+          </p>
+        )}
+
+        <motion.div
+          className="bg-white rounded-xl border border-[#E5E7EB] overflow-hidden"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2 }}
+        >
+          <div className="px-5 py-3 border-b border-[#F3F4F6]">
+            <span className="text-[12px] text-[#9CA3AF]">
+              {pagination.total} subject{pagination.total !== 1 ? "s" : ""}
+              {levelFilter && ` in ${levelName(levelFilter) ?? "selected class"}`}
+            </span>
+          </div>
+
           {loading ? (
-            <div className="py-16 flex items-center justify-center"><div className="w-5 h-5 border-2 border-[#111827] border-t-transparent rounded-full animate-spin" /></div>
+            <Spinner />
           ) : error ? (
             <ErrorState message={error} onRetry={load} />
-          ) : subjects.length === 0 ? (
-            <EmptyState icon={FlaskConical} title="No subjects yet" description="Add your first subject to get started." action={{ label: "New subject", onClick: openCreate }} />
+          ) : filtered.length === 0 ? (
+            <EmptyState
+              icon={FlaskConical}
+              title="No subjects found"
+              description={search || levelFilter ? "Try a different search or class filter." : "Add your first subject to get started."}
+              action={!search && !levelFilter ? { label: "New subject", onClick: () => router.push("/subjects/new") } : undefined}
+            />
           ) : (
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-[#F3F4F6]">
-                  <th className="text-left px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Subject</th>
-                  <th className="text-left px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Code</th>
-                  <th className="text-left px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Type</th>
-                  <th className="text-left px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Status</th>
-                  <th className="px-5 py-3" />
-                </tr>
-              </thead>
-              <tbody>
-                {subjects.map((s) => (
-                  <tr key={s.id} className="border-b border-[#F9FAFB] last:border-0 hover:bg-[#FAFAFA] transition-colors">
-                    <td className="px-5 py-3.5">
-                      <p className="text-[13px] font-medium text-[#111827]">{s.name}</p>
-                      {s.description && <p className="text-[11px] text-[#9CA3AF] mt-0.5">{s.description}</p>}
-                    </td>
-                    <td className="px-5 py-3.5 font-mono text-[12px] text-[#6B7280]">{s.code}</td>
-                    <td className="px-5 py-3.5"><Badge variant="neutral">{s.is_elective ? "Elective" : "Compulsory"}</Badge></td>
-                    <td className="px-5 py-3.5"><Badge status={s.is_active ? "ACTIVE" : "INACTIVE"}>{s.is_active ? "Active" : "Inactive"}</Badge></td>
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-1 justify-end">
-                        <button onClick={() => openEdit(s)} className="p-1.5 rounded-md hover:bg-[#F3F4F6] text-[#9CA3AF] hover:text-[#374151] transition-colors"><Pencil size={13} /></button>
-                        <button onClick={() => deleteSubject(s.id)} className="p-1.5 rounded-md hover:bg-[#FEF2F2] text-[#9CA3AF] hover:text-red-500 transition-colors"><Trash2 size={13} /></button>
-                      </div>
-                    </td>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[720px]">
+                <thead>
+                  <tr className="border-b border-[#F3F4F6]">
+                    <th className="text-left px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Subject</th>
+                    <th className="text-left px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Code</th>
+                    <th className="text-left px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Class level</th>
+                    <th className="text-left px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Type</th>
+                    <th className="px-5 py-3" />
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          {pagination.pages > 1 && (
-            <div className="px-5 py-3.5 border-t border-[#F3F4F6] flex items-center justify-between">
-              <span className="text-[12px] text-[#9CA3AF]">Page {page} of {pagination.pages}</span>
-              <div className="flex items-center gap-1.5">
-                <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1} className="p-1.5 rounded-md border border-[#E5E7EB] text-[#6B7280] hover:bg-[#F9FAFB] disabled:opacity-40 disabled:cursor-not-allowed"><ChevronLeft size={14} /></button>
-                <button onClick={() => setPage((p) => Math.min(pagination.pages, p + 1))} disabled={page === pagination.pages} className="p-1.5 rounded-md border border-[#E5E7EB] text-[#6B7280] hover:bg-[#F9FAFB] disabled:opacity-40 disabled:cursor-not-allowed"><ChevronRight size={14} /></button>
-              </div>
+                </thead>
+                <tbody>
+                  {filtered.map((s) => (
+                    <tr key={s.id} className="border-b border-[#F9FAFB] last:border-0 hover:bg-[#FAFAFA] transition-colors">
+                      <td className="px-5 py-3.5">
+                        <Link href={`/subjects/${s.id}`} className="block group/name">
+                          <span className="block text-[13px] font-medium text-[#111827] group-hover/name:text-[#1B3A8E] transition-colors">{s.name}</span>
+                          {s.description && <span className="block text-[11px] text-[#9CA3AF] mt-0.5 truncate max-w-md">{s.description}</span>}
+                        </Link>
+                      </td>
+                      <td className="px-5 py-3.5 font-mono text-[12px] text-[#6B7280]">{s.code}</td>
+                      <td className="px-5 py-3.5 text-[13px] text-[#374151]">
+                        {levelName(s.class_level_id) ?? <span className="text-[#D1D5DB]">All levels</span>}
+                      </td>
+                      <td className="px-5 py-3.5"><Badge variant="neutral">{s.is_elective ? "Elective" : "Compulsory"}</Badge></td>
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-1 justify-end">
+                          <Link href={`/subjects/${s.id}`} className="p-1.5 rounded-md hover:bg-[#F3F4F6] text-[#9CA3AF] hover:text-[#374151] transition-colors" title="View">
+                            <Eye size={13} />
+                          </Link>
+                          <Link href={`/subjects/${s.id}/edit`} className="p-1.5 rounded-md hover:bg-[#F3F4F6] text-[#9CA3AF] hover:text-[#374151] transition-colors" title="Edit">
+                            <Pencil size={13} />
+                          </Link>
+                          <button onClick={() => deleteSubject(s.id, s.name)} className="p-1.5 rounded-md hover:bg-[#FEF2F2] text-[#9CA3AF] hover:text-red-500 transition-colors" title="Delete">
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
+
+          <PaginationBar pagination={pagination} page={page} onPage={setPage} />
         </motion.div>
       </main>
 
-      <Modal open={modalOpen} onClose={() => { setModalOpen(false); setEditSubject(null); reset(); }} title={editSubject ? "Edit subject" : "New subject"}>
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <Input label="Subject name" placeholder="Mathematics" error={errors.name?.message} {...register("name")} />
-            <Input label="Code" placeholder="MTH101" error={errors.code?.message} {...register("code")} />
-          </div>
-          <Input label="Description" placeholder="Optional description" {...register("description")} />
-          <label className="flex items-center gap-2.5 cursor-pointer">
-            <input type="checkbox" {...register("is_elective")} className="w-4 h-4 rounded border-[#E5E7EB] accent-[#111827]" />
-            <span className="text-[13px] text-[#374151]">Elective subject</span>
-          </label>
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="secondary" type="button" onClick={() => { setModalOpen(false); setEditSubject(null); reset(); }}>Cancel</Button>
-            <Button type="submit" loading={submitting}>{editSubject ? "Save changes" : "Create subject"}</Button>
-          </div>
-        </form>
-      </Modal>
       <ConfirmModal
         open={!!confirmState}
         onClose={() => setConfirmState(null)}

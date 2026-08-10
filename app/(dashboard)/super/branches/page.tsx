@@ -178,8 +178,11 @@ export default function SuperBranchesPage() {
                     {expanded === b.id ? <ChevronUp size={14} className="text-[#9CA3AF] ml-1" /> : <ChevronDown size={14} className="text-[#9CA3AF] ml-1" />}
                   </button>
                   <div className="flex items-center gap-1 ml-4">
-                    <button onClick={() => { setAssignModal(b.id); if (!branchAdmins[b.id]) loadBranchAdmins(b.id); }} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium text-[#374151] border border-[#E5E7EB] hover:bg-[#F9FAFB] transition-colors">
-                      <Users size={12} /> Admins
+                    <button onClick={() => { setAssignModal(b.id); if (!branchAdmins[b.id]) loadBranchAdmins(b.id); }} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium text-[#374151] border border-[#E5E7EB] hover:bg-[#F9FAFB] transition-colors" title="Assign a staff member to this branch">
+                      <Users size={12} /> Assign staff
+                      {branchAdmins[b.id] && (
+                        <span className="text-[#9CA3AF]">({branchAdmins[b.id].length})</span>
+                      )}
                     </button>
                     <button onClick={() => openEdit(b)} className="p-1.5 rounded-md hover:bg-[#F3F4F6] text-[#9CA3AF] hover:text-[#374151] transition-colors"><Pencil size={13} /></button>
                     <button onClick={() => deleteBranch(b.id)} className="p-1.5 rounded-md hover:bg-[#FEF2F2] text-[#9CA3AF] hover:text-red-500 transition-colors"><Trash2 size={13} /></button>

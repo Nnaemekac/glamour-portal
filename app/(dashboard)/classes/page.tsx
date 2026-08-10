@@ -1,47 +1,23 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { Plus, BookOpen, Trash2, Users, List } from "lucide-react";
+import { BookOpen, Eye, Layers, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
 import toast from "react-hot-toast";
 import Header from "@/components/layout/header";
 import Button from "@/components/ui/button";
-import Input from "@/components/ui/input";
 import Badge from "@/components/ui/badge";
+import Input from "@/components/ui/input";
 import Modal from "@/components/ui/modal";
 import Select from "@/components/ui/select";
-import { classesApi } from "@/lib/api";
-import { ClassLevel, ClassArm, Enrollment } from "@/lib/types";
+import Spinner from "@/components/ui/spinner";
 import EmptyState from "@/components/ui/empty-state";
 import ErrorState from "@/components/ui/error-state";
 import ConfirmModal from "@/components/ui/confirm-modal";
-
-type Tab = "levels" | "arms" | "enrollments";
-
-const levelSchema = z.object({
-  school_section: z.string().min(1),
-  name: z.string().min(1),
-  category: z.string().min(1),
-  sort_order: z.string().optional(),
-});
-
-const armSchema = z.object({
-  level_id: z.string().min(1),
-  name: z.string().min(1),
-  capacity: z.string().optional(),
-});
-
-const enrollSchema = z.object({
-  student_id: z.string().min(1),
-  class_arm_id: z.string().min(1),
-});
-
-type LevelForm = z.infer<typeof levelSchema>;
-type ArmForm = z.infer<typeof armSchema>;
-type EnrollForm = z.infer<typeof enrollSchema>;
+import { apiError, classesApi, enrollmentsApi, teachersApi } from "@/lib/api";
+import type { ClassArm, ClassLevel, Enrollment, Teacher } from "@/lib/types";
 
 const CATEGORY_OPTIONS = [
   { label: "Kindergarten", value: "KINDERGARTEN" },
@@ -50,113 +26,153 @@ const CATEGORY_OPTIONS = [
   { label: "Senior High", value: "SENIOR_HIGH" },
 ];
 
-const tabs: { id: Tab; label: string; icon: typeof BookOpen }[] = [
-  { id: "levels", label: "Levels", icon: List },
-  { id: "arms", label: "Arms", icon: BookOpen },
-  { id: "enrollments", label: "Enrollments", icon: Users },
-];
-
 export default function ClassesPage() {
-  const [tab, setTab] = useState<Tab>("levels");
+  const router = useRouter();
   const [levels, setLevels] = useState<ClassLevel[]>([]);
   const [arms, setArms] = useState<ClassArm[]>([]);
+  const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [levelModal, setLevelModal] = useState(false);
-  const [armModal, setArmModal] = useState(false);
-  const [enrollModal, setEnrollModal] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+
+  const [levelsOpen, setLevelsOpen] = useState(false);
+  const [levelModal, setLevelModal] = useState(false);
+  const [editLevel, setEditLevel] = useState<ClassLevel | null>(null);
+  const [levelName, setLevelName] = useState("");
+  const [levelSection, setLevelSection] = useState("");
+  const [levelCategory, setLevelCategory] = useState("PRIMARY");
+  const [levelOrder, setLevelOrder] = useState("0");
+  const [saving, setSaving] = useState(false);
   const [confirmState, setConfirmState] = useState<{ title: string; description?: string; onConfirm: () => void } | null>(null);
 
-  const levelForm = useForm<LevelForm>({ resolver: zodResolver(levelSchema) });
-  const armForm = useForm<ArmForm>({ resolver: zodResolver(armSchema) });
-  const enrollForm = useForm<EnrollForm>({ resolver: zodResolver(enrollSchema) });
-
-  const loadLevels = useCallback(async () => {
-    setLoading(true); setError(null);
-    try { const res = await classesApi.getLevels(); setLevels(res.data); }
-    catch (err: unknown) { setError((err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? "Failed to load levels"); }
-    finally { setLoading(false); }
-  }, []);
-
-  const loadArms = useCallback(async () => {
-    setLoading(true); setError(null);
-    try { const res = await classesApi.getArms(); setArms(res.data); }
-    catch (err: unknown) { setError((err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? "Failed to load arms"); }
-    finally { setLoading(false); }
-  }, []);
-
-  const loadEnrollments = useCallback(async () => {
-    setLoading(true); setError(null);
-    try { const res = await classesApi.getEnrollments({ limit: 50 }); setEnrollments(res.data.data); }
-    catch (err: unknown) { setError((err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? "Failed to load enrollments"); }
-    finally { setLoading(false); }
-  }, []);
-
-  useEffect(() => {
-    if (tab === "levels") loadLevels();
-    if (tab === "arms") { loadArms(); loadLevels(); }
-    if (tab === "enrollments") { loadEnrollments(); loadArms(); }
-  }, [tab, loadLevels, loadArms, loadEnrollments]);
-
-  async function onCreateLevel(data: LevelForm) {
-    setSubmitting(true);
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
-      await classesApi.createLevel({ ...data, sort_order: data.sort_order ? Number(data.sort_order) : 0 });
-      toast.success("Level created");
+      const [levelRes, armRes] = await Promise.all([classesApi.getLevels(), classesApi.getArms()]);
+      setLevels(levelRes.data);
+      setArms(armRes.data);
+    } catch (err) {
+      setError(apiError(err, "Failed to load classes"));
+      setLoading(false);
+      return;
+    }
+
+    const [teacherRes, enrollmentRes] = await Promise.allSettled([
+      teachersApi.list({ limit: 100 }),
+      enrollmentsApi.list({ limit: 100, status: "ACTIVE" }),
+    ]);
+    if (teacherRes.status === "fulfilled") setTeachers(teacherRes.value.data.data);
+    if (enrollmentRes.status === "fulfilled") setEnrollments(enrollmentRes.value.data.data);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const rows = useMemo(() => {
+    return arms.map((a) => {
+      const teacherCount = teachers.filter((t) =>
+        (t.assigned_classes ?? []).some((c) => c.class_arm_id === a.id)
+      ).length;
+      const subjectIds = new Set<string>();
+      teachers.forEach((t) => {
+        (t.assigned_subjects ?? [])
+          .filter((s) => s.class_arm_id === a.id)
+          .forEach((s) => subjectIds.add(s.subject_id));
+      });
+      return {
+        arm: a,
+        students: enrollments.filter((e) => e.class_arm_id === a.id).length,
+        teachers: teacherCount,
+        subjects: subjectIds.size,
+      };
+    });
+  }, [arms, teachers, enrollments]);
+
+  const filtered = search
+    ? rows.filter((r) =>
+        `${r.arm.level_name} ${r.arm.name}`.toLowerCase().includes(search.toLowerCase())
+      )
+    : rows;
+
+  function openCreateLevel() {
+    setEditLevel(null);
+    setLevelName("");
+    setLevelSection("");
+    setLevelCategory("PRIMARY");
+    setLevelOrder("0");
+    setLevelModal(true);
+  }
+
+  function openEditLevel(l: ClassLevel) {
+    setEditLevel(l);
+    setLevelName(l.name);
+    setLevelSection(l.school_section);
+    setLevelCategory(l.category);
+    setLevelOrder(String(l.sort_order ?? 0));
+    setLevelModal(true);
+  }
+
+  async function saveLevel() {
+    if (!levelName.trim() || !levelSection.trim()) {
+      toast.error("Class name and section are required");
+      return;
+    }
+    setSaving(true);
+    try {
+      const payload = {
+        name: levelName.trim(),
+        school_section: levelSection.trim(),
+        category: levelCategory,
+        sort_order: Number(levelOrder) || 0,
+      };
+      if (editLevel) {
+        await classesApi.updateLevel(editLevel.id, payload);
+        toast.success("Class level updated");
+      } else {
+        await classesApi.createLevel(payload);
+        toast.success("Class level created");
+      }
       setLevelModal(false);
-      levelForm.reset();
-      loadLevels();
-    } catch (err: unknown) {
-      toast.error((err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? "Failed");
-    } finally { setSubmitting(false); }
+      load();
+    } catch (err) {
+      toast.error(apiError(err, "Failed to save class level"));
+    } finally {
+      setSaving(false);
+    }
   }
 
-  async function onCreateArm(data: ArmForm) {
-    setSubmitting(true);
-    try {
-      await classesApi.createArm({ ...data, capacity: data.capacity ? Number(data.capacity) : 40 });
-      toast.success("Arm created");
-      setArmModal(false);
-      armForm.reset();
-      loadArms();
-    } catch (err: unknown) {
-      toast.error((err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? "Failed");
-    } finally { setSubmitting(false); }
-  }
-
-  async function onCreateEnrollment(data: EnrollForm) {
-    setSubmitting(true);
-    try {
-      await classesApi.createEnrollment(data);
-      toast.success("Student enrolled");
-      setEnrollModal(false);
-      enrollForm.reset();
-      loadEnrollments();
-    } catch (err: unknown) {
-      toast.error((err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? "Failed");
-    } finally { setSubmitting(false); }
-  }
-
-  function deleteLevel(id: string) {
+  function deleteLevel(l: ClassLevel) {
     setConfirmState({
       title: "Delete class level",
+      description: `${l.name} will be removed. Classes under it must be deleted first.`,
       onConfirm: async () => {
         setConfirmState(null);
-        try { await classesApi.deleteLevel(id); toast.success("Deleted"); loadLevels(); }
-        catch { toast.error("Failed to delete"); }
+        try {
+          await classesApi.deleteLevel(l.id);
+          toast.success("Class level deleted");
+          load();
+        } catch (err) {
+          toast.error(apiError(err, "Failed to delete class level"));
+        }
       },
     });
   }
 
-  function deleteArm(id: string) {
+  function deleteArm(a: ClassArm) {
     setConfirmState({
-      title: "Delete class arm",
+      title: "Delete class",
+      description: `${a.level_name} ${a.name} will be removed.`,
       onConfirm: async () => {
         setConfirmState(null);
-        try { await classesApi.deleteArm(id); toast.success("Deleted"); loadArms(); }
-        catch { toast.error("Failed to delete"); }
+        try {
+          await classesApi.deleteArm(a.id);
+          toast.success("Class deleted");
+          load();
+        } catch (err) {
+          toast.error(apiError(err, "Failed to delete class"));
+        }
       },
     });
   }
@@ -166,173 +182,181 @@ export default function ClassesPage() {
       <Header title="Classes" />
       <main className="flex-1 p-6 max-w-6xl mx-auto w-full space-y-4">
 
-        <div className="flex items-center justify-between">
-          <div className="flex bg-white border border-[#E5E7EB] rounded-lg p-0.5 gap-0.5">
-            {tabs.map((t) => (
-              <button
-                key={t.id}
-                onClick={() => setTab(t.id)}
-                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-md text-[13px] font-medium transition-colors ${
-                  tab === t.id
-                    ? "bg-[#111827] text-white"
-                    : "text-[#6B7280] hover:text-[#374151]"
-                }`}
-              >
-                <t.icon size={14} />
-                {t.label}
-              </button>
-            ))}
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="relative">
+            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#9CA3AF]" />
+            <input
+              type="text"
+              placeholder="Search class"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="pl-8 pr-3 py-2 text-[13px] border border-[#E5E7EB] rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#1B3A8E] w-56 placeholder-[#9CA3AF]"
+            />
           </div>
-          <div>
-            {tab === "levels" && <Button onClick={() => { setLevelModal(true); levelForm.reset(); }}><Plus size={14} /> Add level</Button>}
-            {tab === "arms" && <Button onClick={() => { setArmModal(true); armForm.reset(); }}><Plus size={14} /> Add arm</Button>}
-            {tab === "enrollments" && <Button onClick={() => { setEnrollModal(true); enrollForm.reset(); }}><Plus size={14} /> Enroll student</Button>}
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" onClick={() => setLevelsOpen(true)}>
+              <Layers size={14} /> Class levels
+            </Button>
+            <Button onClick={() => router.push("/classes/new")}>
+              <Plus size={14} /> New class
+            </Button>
           </div>
         </div>
 
         <motion.div
-          key={tab}
           className="bg-white rounded-xl border border-[#E5E7EB] overflow-hidden"
-          initial={{ opacity: 0, y: 6 }}
+          initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.18 }}
+          transition={{ duration: 0.2 }}
         >
+          <div className="px-5 py-3 border-b border-[#F3F4F6]">
+            <span className="text-[12px] text-[#9CA3AF]">
+              {arms.length} classes across {levels.length} levels
+            </span>
+          </div>
+
           {loading ? (
-            <div className="py-16 flex items-center justify-center">
-              <div className="w-5 h-5 border-2 border-[#111827] border-t-transparent rounded-full animate-spin" />
-            </div>
+            <Spinner />
           ) : error ? (
-            <ErrorState message={error} onRetry={() => { if (tab === "levels") loadLevels(); else if (tab === "arms") { loadArms(); loadLevels(); } else { loadEnrollments(); loadArms(); } }} />
-          ) : tab === "levels" ? (
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-[#F3F4F6]">
-                  <th className="text-left px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Name</th>
-                  <th className="text-left px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Section</th>
-                  <th className="text-left px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Category</th>
-                  <th className="text-right px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Order</th>
-                  <th className="px-5 py-3" />
-                </tr>
-              </thead>
-              <tbody>
-                {levels.length === 0 && (
-                  <tr><td colSpan={5}><EmptyState icon={List} title="No class levels yet" action={{ label: "Add level", onClick: () => { setLevelModal(true); levelForm.reset(); } }} /></td></tr>
-                )}
-                {levels.map((l) => (
-                  <tr key={l.id} className="border-b border-[#F9FAFB] last:border-0 hover:bg-[#FAFAFA] transition-colors">
-                    <td className="px-5 py-3.5 text-[13px] font-medium text-[#111827]">{l.name}</td>
-                    <td className="px-5 py-3.5 text-[13px] text-[#374151]">{l.school_section}</td>
-                    <td className="px-5 py-3.5"><Badge variant="neutral">{l.category.replace(/_/g, " ")}</Badge></td>
-                    <td className="px-5 py-3.5 text-right text-[13px] text-[#6B7280]">{l.sort_order}</td>
-                    <td className="px-5 py-3.5 text-right">
-                      <button onClick={() => deleteLevel(l.id)} className="p-1.5 rounded-md hover:bg-[#FEF2F2] text-[#9CA3AF] hover:text-red-500 transition-colors">
-                        <Trash2 size={13} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : tab === "arms" ? (
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-[#F3F4F6]">
-                  <th className="text-left px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Arm</th>
-                  <th className="text-left px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Level</th>
-                  <th className="text-left px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Section</th>
-                  <th className="text-right px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Capacity</th>
-                  <th className="text-left px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Status</th>
-                  <th className="px-5 py-3" />
-                </tr>
-              </thead>
-              <tbody>
-                {arms.length === 0 && (
-                  <tr><td colSpan={6}><EmptyState icon={BookOpen} title="No class arms yet" action={{ label: "Add arm", onClick: () => { setArmModal(true); armForm.reset(); } }} /></td></tr>
-                )}
-                {arms.map((a) => (
-                  <tr key={a.id} className="border-b border-[#F9FAFB] last:border-0 hover:bg-[#FAFAFA] transition-colors">
-                    <td className="px-5 py-3.5 text-[13px] font-medium text-[#111827]">{a.name}</td>
-                    <td className="px-5 py-3.5 text-[13px] text-[#374151]">{a.level_name}</td>
-                    <td className="px-5 py-3.5 text-[13px] text-[#6B7280]">{a.school_section}</td>
-                    <td className="px-5 py-3.5 text-right text-[13px] text-[#374151]">{a.capacity}</td>
-                    <td className="px-5 py-3.5"><Badge status={a.is_active ? "ACTIVE" : "INACTIVE"}>{a.is_active ? "Active" : "Inactive"}</Badge></td>
-                    <td className="px-5 py-3.5 text-right">
-                      <button onClick={() => deleteArm(a.id)} className="p-1.5 rounded-md hover:bg-[#FEF2F2] text-[#9CA3AF] hover:text-red-500 transition-colors">
-                        <Trash2 size={13} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <ErrorState message={error} onRetry={load} />
+          ) : filtered.length === 0 ? (
+            <EmptyState
+              icon={BookOpen}
+              title="No classes found"
+              description={search ? "Try a different class name." : "Create a class level first, then add classes under it."}
+              action={!search ? { label: "New class", onClick: () => router.push("/classes/new") } : undefined}
+            />
           ) : (
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-[#F3F4F6]">
-                  <th className="text-left px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Student</th>
-                  <th className="text-left px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Admission</th>
-                  <th className="text-left px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Class</th>
-                  <th className="text-left px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Enrolled</th>
-                  <th className="text-left px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {enrollments.length === 0 && (
-                  <tr><td colSpan={5}><EmptyState icon={Users} title="No enrollments yet" action={{ label: "Enroll student", onClick: () => { setEnrollModal(true); enrollForm.reset(); } }} /></td></tr>
-                )}
-                {enrollments.map((e) => (
-                  <tr key={e.id} className="border-b border-[#F9FAFB] last:border-0 hover:bg-[#FAFAFA] transition-colors">
-                    <td className="px-5 py-3.5 text-[13px] font-medium text-[#111827]">{e.first_name} {e.last_name}</td>
-                    <td className="px-5 py-3.5 font-mono text-[12px] text-[#6B7280]">{e.admission_number}</td>
-                    <td className="px-5 py-3.5 text-[13px] text-[#374151]">{e.level_name} {e.class_arm_name}</td>
-                    <td className="px-5 py-3.5 text-[12px] text-[#9CA3AF]">{new Date(e.enrollment_date).toLocaleDateString("en-GB")}</td>
-                    <td className="px-5 py-3.5"><Badge status={e.status}>{e.status}</Badge></td>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[780px]">
+                <thead>
+                  <tr className="border-b border-[#F3F4F6]">
+                    <th className="text-left px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Class</th>
+                    <th className="text-left px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Level</th>
+                    <th className="text-right px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Students</th>
+                    <th className="text-right px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Teachers</th>
+                    <th className="text-right px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Subjects</th>
+                    <th className="text-left px-5 py-3 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Status</th>
+                    <th className="px-5 py-3" />
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {filtered.map(({ arm, students, teachers: tc, subjects }) => (
+                    <tr key={arm.id} className="border-b border-[#F9FAFB] last:border-0 hover:bg-[#FAFAFA] transition-colors">
+                      <td className="px-5 py-3.5">
+                        <Link href={`/classes/${arm.id}`} className="flex items-center gap-2.5 group/name">
+                          <span className="w-8 h-8 rounded-lg bg-[#1B3A8E]/[0.08] flex items-center justify-center">
+                            <Users size={14} className="text-[#1B3A8E]" />
+                          </span>
+                          <span className="text-[13px] font-medium text-[#111827] group-hover/name:text-[#1B3A8E] transition-colors">
+                            {arm.level_name} {arm.name}
+                          </span>
+                        </Link>
+                      </td>
+                      <td className="px-5 py-3.5 text-[13px] text-[#374151]">{arm.level_name}</td>
+                      <td className="px-5 py-3.5 text-right text-[13px] text-[#374151]">
+                        {students}
+                        <span className="text-[#9CA3AF]"> / {arm.capacity}</span>
+                      </td>
+                      <td className="px-5 py-3.5 text-right"><Badge variant="neutral">{tc}</Badge></td>
+                      <td className="px-5 py-3.5 text-right"><Badge variant="neutral">{subjects}</Badge></td>
+                      <td className="px-5 py-3.5">
+                        <Badge status={arm.is_active ? "ACTIVE" : "INACTIVE"}>{arm.is_active ? "Active" : "Inactive"}</Badge>
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-1 justify-end">
+                          <Link href={`/classes/${arm.id}`} className="p-1.5 rounded-md hover:bg-[#F3F4F6] text-[#9CA3AF] hover:text-[#374151] transition-colors" title="View">
+                            <Eye size={13} />
+                          </Link>
+                          <Link href={`/classes/${arm.id}/edit`} className="p-1.5 rounded-md hover:bg-[#F3F4F6] text-[#9CA3AF] hover:text-[#374151] transition-colors" title="Edit">
+                            <Pencil size={13} />
+                          </Link>
+                          <button onClick={() => deleteArm(arm)} className="p-1.5 rounded-md hover:bg-[#FEF2F2] text-[#9CA3AF] hover:text-red-500 transition-colors" title="Delete">
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </motion.div>
       </main>
 
-      <Modal open={levelModal} onClose={() => { setLevelModal(false); levelForm.reset(); }} title="Create class level">
-        <form onSubmit={levelForm.handleSubmit(onCreateLevel)} className="space-y-4">
-          <Input label="Class name" placeholder="JSS 1" error={levelForm.formState.errors.name?.message} {...levelForm.register("name")} />
-          <Input label="Section" placeholder="JSS" error={levelForm.formState.errors.school_section?.message} {...levelForm.register("school_section")} />
-          <Select label="Category" options={CATEGORY_OPTIONS} placeholder="Select category" error={levelForm.formState.errors.category?.message} {...levelForm.register("category")} />
-          <Input label="Sort order" type="number" defaultValue="0" {...levelForm.register("sort_order")} />
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="secondary" type="button" onClick={() => { setLevelModal(false); levelForm.reset(); }}>Cancel</Button>
-            <Button type="submit" loading={submitting}>Create</Button>
+      <Modal open={levelsOpen} onClose={() => setLevelsOpen(false)} title="Class levels" size="xl">
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <p className="text-[13px] text-[#6B7280]">
+              Levels are the year groups (JSS 1, Primary 4). Classes sit under them.
+            </p>
+            <Button size="sm" onClick={openCreateLevel}><Plus size={13} /> Add level</Button>
           </div>
-        </form>
+          {levels.length === 0 ? (
+            <p className="py-8 text-[13px] text-[#9CA3AF] text-center">No class levels yet.</p>
+          ) : (
+            <div className="rounded-lg border border-[#F3F4F6] overflow-hidden">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-[#F3F4F6] bg-[#FAFAFA]">
+                    <th className="text-left px-4 py-2.5 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Name</th>
+                    <th className="text-left px-4 py-2.5 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Section</th>
+                    <th className="text-left px-4 py-2.5 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Category</th>
+                    <th className="text-right px-4 py-2.5 text-[11px] font-medium text-[#9CA3AF] uppercase tracking-wide">Order</th>
+                    <th className="px-4 py-2.5" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {levels.map((l) => (
+                    <tr key={l.id} className="border-b border-[#F9FAFB] last:border-0">
+                      <td className="px-4 py-2.5 text-[13px] font-medium text-[#111827]">{l.name}</td>
+                      <td className="px-4 py-2.5 text-[13px] text-[#374151]">{l.school_section}</td>
+                      <td className="px-4 py-2.5"><Badge variant="neutral">{l.category.replace(/_/g, " ")}</Badge></td>
+                      <td className="px-4 py-2.5 text-right text-[13px] text-[#6B7280]">{l.sort_order}</td>
+                      <td className="px-4 py-2.5">
+                        <div className="flex items-center gap-1 justify-end">
+                          <button onClick={() => openEditLevel(l)} className="p-1.5 rounded-md hover:bg-[#F3F4F6] text-[#9CA3AF] hover:text-[#374151] transition-colors">
+                            <Pencil size={12} />
+                          </button>
+                          <button onClick={() => deleteLevel(l)} className="p-1.5 rounded-md hover:bg-[#FEF2F2] text-[#9CA3AF] hover:text-red-500 transition-colors">
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       </Modal>
 
-      <Modal open={armModal} onClose={() => { setArmModal(false); armForm.reset(); }} title="Create class arm">
-        <form onSubmit={armForm.handleSubmit(onCreateArm)} className="space-y-4">
-          <Select label="Class level" options={levels.map((l) => ({ label: l.name, value: l.id }))} placeholder="Select level" error={armForm.formState.errors.level_id?.message} {...armForm.register("level_id")} />
-          <Input label="Arm name" placeholder="A" error={armForm.formState.errors.name?.message} {...armForm.register("name")} />
-          <Input label="Capacity" type="number" defaultValue="40" {...armForm.register("capacity")} />
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="secondary" type="button" onClick={() => { setArmModal(false); armForm.reset(); }}>Cancel</Button>
-            <Button type="submit" loading={submitting}>Create</Button>
+      <Modal
+        open={levelModal}
+        onClose={() => setLevelModal(false)}
+        title={editLevel ? "Edit class level" : "Create class level"}
+      >
+        <div className="space-y-4">
+          <Input label="Class name" placeholder="JSS 1" value={levelName} onChange={(e) => setLevelName(e.target.value)} />
+          <Input label="Section" placeholder="JSS" value={levelSection} onChange={(e) => setLevelSection(e.target.value)} />
+          <Select
+            label="Category"
+            options={CATEGORY_OPTIONS}
+            value={levelCategory}
+            onChange={(e) => setLevelCategory(e.target.value)}
+          />
+          <Input label="Sort order" type="number" value={levelOrder} onChange={(e) => setLevelOrder(e.target.value)} />
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" type="button" onClick={() => setLevelModal(false)}>Cancel</Button>
+            <Button type="button" loading={saving} onClick={saveLevel}>
+              {editLevel ? "Save changes" : "Create level"}
+            </Button>
           </div>
-        </form>
+        </div>
       </Modal>
 
-      <Modal open={enrollModal} onClose={() => { setEnrollModal(false); enrollForm.reset(); }} title="Enroll student">
-        <form onSubmit={enrollForm.handleSubmit(onCreateEnrollment)} className="space-y-4">
-          <Input label="Student ID" placeholder="Paste student UUID" error={enrollForm.formState.errors.student_id?.message} {...enrollForm.register("student_id")} />
-          <Select label="Class arm" options={arms.map((a) => ({ label: `${a.level_name} ${a.name}`, value: a.id }))} placeholder="Select class arm" error={enrollForm.formState.errors.class_arm_id?.message} {...enrollForm.register("class_arm_id")} />
-          <p className="text-[12px] text-[#9CA3AF] bg-[#F9FAFB] rounded-lg px-3 py-2.5">
-            The student will be enrolled in the currently active session.
-          </p>
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="secondary" type="button" onClick={() => { setEnrollModal(false); enrollForm.reset(); }}>Cancel</Button>
-            <Button type="submit" loading={submitting}>Enroll</Button>
-          </div>
-        </form>
-      </Modal>
       <ConfirmModal
         open={!!confirmState}
         onClose={() => setConfirmState(null)}

@@ -1,14 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { motion } from "framer-motion";
 import { Building2, GraduationCap, Users, TrendingUp } from "lucide-react";
 import Header from "@/components/layout/header";
 import StatCard from "@/components/ui/stat-card";
 import ErrorState from "@/components/ui/error-state";
-import { analyticsApi } from "@/lib/api";
-import { AnalyticsOverview, BranchAnalytics } from "@/lib/types";
+import StatFilters, { StatFilterValue } from "@/components/ui/stat-filters";
+import { analyticsApi, apiError, sessionsApi } from "@/lib/api";
+import { useClassArms } from "@/lib/use-class-arms";
+import { toNumber } from "@/lib/format";
+import { AcademicSession, AnalyticsOverview, BranchAnalytics } from "@/lib/types";
 
 const ApexChart = dynamic(() => import("react-apexcharts"), { ssr: false });
 
@@ -26,25 +29,39 @@ export default function AnalyticsPage() {
   const [branches, setBranches] = useState<BranchAnalytics[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [sessions, setSessions] = useState<AcademicSession[]>([]);
+  const [filters, setFilters] = useState<StatFilterValue>({ session_id: "", class_level_id: "", class_arm_id: "" });
+  const { arms, levels, derived } = useClassArms();
 
-  async function load() {
+  useEffect(() => {
+    sessionsApi.list({ limit: 50 })
+      .then((res) => setSessions(res.data.data))
+      .catch(() => setSessions([]));
+  }, []);
+
+  const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    const params = {
+      session_id: filters.session_id || undefined,
+      class_level_id: filters.class_level_id || undefined,
+      class_arm_id: filters.class_arm_id || undefined,
+    };
     try {
       const [ovRes, brRes] = await Promise.all([
-        analyticsApi.overview(),
-        analyticsApi.perBranch(),
+        analyticsApi.overview(params),
+        analyticsApi.perBranch(params),
       ]);
       setOverview(ovRes.data);
       setBranches(brRes.data);
-    } catch (err: unknown) {
-      setError((err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? "Failed to load analytics");
+    } catch (err) {
+      setError(apiError(err, "Failed to load analytics"));
     } finally {
       setLoading(false);
     }
-  }
+  }, [filters]);
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, [load]);
 
   const branchNames = branches.map((b) => b.name);
 
@@ -139,15 +156,24 @@ export default function AnalyticsPage() {
     stroke: { width: 2, colors: ["#fff"] },
   };
 
-  const totalRevenue = branches.reduce((s, b) => s + Number(b.total_revenue), 0);
+  const totalRevenue = branches.reduce((s, b) => s + toNumber(b.total_revenue), 0);
   const revenueDonutSeries = branches.map((b) =>
-    totalRevenue ? Math.round((Number(b.total_revenue) / totalRevenue) * 100) : 0
+    totalRevenue ? Math.round((toNumber(b.total_revenue) / totalRevenue) * 100) : 0
   );
 
   return (
     <div className="flex-1 flex flex-col">
       <Header title="Analytics" />
       <main className="flex-1 p-6 max-w-6xl mx-auto w-full space-y-6">
+
+        <StatFilters
+          sessions={sessions}
+          levels={levels}
+          arms={arms}
+          value={filters}
+          onChange={setFilters}
+          derived={derived}
+        />
 
         {loading ? (
           <>
@@ -170,10 +196,10 @@ export default function AnalyticsPage() {
         ) : (
           <>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <StatCard title="Total Branches" value={overview?.branches.total ?? 0} icon={Building2} delay={0} />
-              <StatCard title="Active Branches" value={overview?.branches.active ?? 0} icon={TrendingUp} delay={0.04} />
-              <StatCard title="Total Students" value={overview?.students.total ?? 0} icon={GraduationCap} delay={0.08} />
-              <StatCard title="Total Teachers" value={overview?.teachers.total ?? 0} icon={Users} delay={0.12} />
+              <StatCard title="Total Branches" value={toNumber(overview?.branches.total)} icon={Building2} delay={0} />
+              <StatCard title="Active Branches" value={toNumber(overview?.branches.active)} icon={TrendingUp} delay={0.04} />
+              <StatCard title="Total Students" value={toNumber(overview?.students.total)} icon={GraduationCap} delay={0.08} />
+              <StatCard title="Total Teachers" value={toNumber(overview?.teachers.total)} icon={Users} delay={0.12} />
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -189,8 +215,8 @@ export default function AnalyticsPage() {
                   height={260}
                   options={headcountOptions}
                   series={[
-                    { name: "Students", data: branches.map((b) => b.student_count) },
-                    { name: "Teachers", data: branches.map((b) => b.teacher_count) },
+                    { name: "Students", data: branches.map((b) => toNumber(b.student_count)) },
+                    { name: "Teachers", data: branches.map((b) => toNumber(b.teacher_count)) },
                   ]}
                 />
               </motion.div>
@@ -228,7 +254,7 @@ export default function AnalyticsPage() {
                 type="bar"
                 height={220}
                 options={revenueOptions}
-                series={[{ name: "Revenue", data: branches.map((b) => Number(b.total_revenue)) }]}
+                series={[{ name: "Revenue", data: branches.map((b) => toNumber(b.total_revenue)) }]}
               />
             </motion.div>
           </>

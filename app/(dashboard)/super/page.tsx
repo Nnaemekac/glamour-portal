@@ -7,6 +7,7 @@ import { Building2, GraduationCap, Users, TrendingUp } from "lucide-react";
 import Header from "@/components/layout/header";
 import StatCard from "@/components/ui/stat-card";
 import { analyticsApi } from "@/lib/api";
+import { toNumber } from "@/lib/format";
 import { AnalyticsOverview, BranchAnalytics } from "@/lib/types";
 import EmptyState from "@/components/ui/empty-state";
 import ErrorState from "@/components/ui/error-state";
@@ -39,9 +40,9 @@ export default function SuperDashboardPage() {
   }, []);
 
   const branchNames = branches.map((b) => b.name);
-  const activePct = overview?.branches.total
-    ? Math.round((overview.branches.active / overview.branches.total) * 100)
-    : 0;
+  const branchTotal = toNumber(overview?.branches.total);
+  const branchActive = toNumber(overview?.branches.active);
+  const activePct = branchTotal ? Math.round((branchActive / branchTotal) * 100) : 0;
 
   const headcountOptions: ApexCharts.ApexOptions = {
     chart: { toolbar: { show: false }, fontFamily: "inherit", background: "transparent", type: "bar" },
@@ -98,10 +99,10 @@ export default function SuperDashboardPage() {
           </div>
         ) : (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <StatCard title="Total Branches" value={overview?.branches.total ?? 0} icon={Building2} delay={0} />
-            <StatCard title="Active Branches" value={overview?.branches.active ?? 0} icon={TrendingUp} delay={0.04} />
-            <StatCard title="Total Students" value={overview?.students.total ?? 0} icon={GraduationCap} delay={0.08} />
-            <StatCard title="Total Teachers" value={overview?.teachers.total ?? 0} icon={Users} delay={0.12} />
+            <StatCard title="Total Branches" value={branchTotal} icon={Building2} delay={0} />
+            <StatCard title="Active Branches" value={branchActive} icon={TrendingUp} delay={0.04} />
+            <StatCard title="Total Students" value={toNumber(overview?.students.total)} icon={GraduationCap} delay={0.08} />
+            <StatCard title="Total Teachers" value={toNumber(overview?.teachers.total)} icon={Users} delay={0.12} />
           </div>
         )}
 
@@ -204,8 +205,8 @@ export default function SuperDashboardPage() {
                 height={220}
                 options={headcountOptions}
                 series={[
-                  { name: "Students", data: branches.map((b) => b.student_count) },
-                  { name: "Teachers", data: branches.map((b) => b.teacher_count) },
+                  { name: "Students", data: branches.map((b) => toNumber(b.student_count)) },
+                  { name: "Teachers", data: branches.map((b) => toNumber(b.teacher_count)) },
                 ]}
               />
             </motion.div>
@@ -227,15 +228,15 @@ export default function SuperDashboardPage() {
               </div>
               <div className="mt-2 flex justify-around text-center">
                 <div>
-                  <p className="text-[20px] font-semibold text-[#111827]">{overview?.branches.active ?? 0}</p>
+                  <p className="text-[20px] font-semibold text-[#111827]">{branchActive}</p>
                   <p className="text-[11px] text-[#9CA3AF] mt-0.5">Active</p>
                 </div>
                 <div>
-                  <p className="text-[20px] font-semibold text-[#111827]">{(overview?.branches.total ?? 0) - (overview?.branches.active ?? 0)}</p>
+                  <p className="text-[20px] font-semibold text-[#111827]">{branchTotal - branchActive}</p>
                   <p className="text-[11px] text-[#9CA3AF] mt-0.5">Inactive</p>
                 </div>
                 <div>
-                  <p className="text-[20px] font-semibold text-[#111827]">{overview?.branches.total ?? 0}</p>
+                  <p className="text-[20px] font-semibold text-[#111827]">{branchTotal}</p>
                   <p className="text-[11px] text-[#9CA3AF] mt-0.5">Total</p>
                 </div>
               </div>
